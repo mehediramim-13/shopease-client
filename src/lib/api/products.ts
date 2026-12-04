@@ -97,28 +97,13 @@ export async function getProductsByIds(ids: string[]): Promise<Product[]> {
   const cleanIds = ids.map((id) => id.trim()).filter(Boolean);
   if (cleanIds.length === 0) return [];
 
-  try {
-    const direct = await apiFetch<Product[]>("/products/by-ids", {
-      query: { ids: cleanIds.join(",") },
-    });
-    if (Array.isArray(direct) && direct.length > 0) {
-      return direct;
-    }
-  } catch {
-    // Fallback below if by-ids returns error or empty
+  const products = await apiFetch<Product[]>("/products/by-ids", {
+    query: { ids: cleanIds.join(","), slugs: cleanIds.join(",") },
+  });
+  if (!Array.isArray(products)) {
+    throw new Error("The product lookup response was not a list.");
   }
-
-  // Fallback: backend /products/by-ids currently returns [] for some IDs/slugs; fetch individually.
-  const settled = await Promise.allSettled(
-    cleanIds.slice(0, 24).map((idOrSlug) => getProductBySlug(idOrSlug)),
-  );
-  const found: Product[] = [];
-  for (const item of settled) {
-    if (item.status === "fulfilled" && item.value && item.value.id) {
-      found.push(item.value);
-    }
-  }
-  return found;
+  return products;
 }
 
 export async function getProductReviews(slug: string): Promise<ProductReviewsData> {

@@ -132,12 +132,12 @@ export function ProductDetail({ product }: ProductDetailProps) {
   };
 
   const addToCart = (qtyToAdd: number) => {
-    addItem(id, qtyToAdd);
+    addItem(product, qtyToAdd);
     toast.success("Added to cart", { description: product.title });
   };
 
   const buyNow = (qtyToAdd: number) => {
-    addItem(id, qtyToAdd);
+    addItem(product, qtyToAdd);
     router.push("/checkout");
   };
 

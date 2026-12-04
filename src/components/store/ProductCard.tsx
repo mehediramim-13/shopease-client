@@ -69,7 +69,7 @@ export function ProductCard({
 
   const handleAddToCart = () => {
     if (outOfStock) return;
-    addItem(productId, 1);
+    addItem(product, 1);
     setJustAdded(true);
     toast.success("Added to cart", { description: product.title });
     setTimeout(() => setJustAdded(false), 1000);

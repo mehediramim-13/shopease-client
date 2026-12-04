@@ -159,3 +159,10 @@ npm run dev  # http://localhost:5000
 ```
 
 Backend must be running for full functionality. All auth, cart, checkout, payment, account, seller, and admin flows work end-to-end with the backend.
+
+## Seller onboarding/login follow-up
+- Seller signup accepts an already signed-in customer, applies through the documented `POST /api/seller/apply` route, and shows pending/rejected/approved outcomes.
+- `/seller/login` routes signed-out users through email login and sends authenticated sellers to `/seller/dashboard`; customer and pending-account paths lead to seller application/status.
+- All seller CTAs use the existing `/seller/signup` route; authenticated sellers are redirected to `/seller/dashboard`, and the decorative CTA layer cannot intercept clicks.
+- Auth session seller status supports Better Auth's `sellerStatus` plus the API's `seller_status` field naming.
+- Verification: `tsc --noEmit`, targeted ESLint, and production build pass; local backend health returns HTTP 200.

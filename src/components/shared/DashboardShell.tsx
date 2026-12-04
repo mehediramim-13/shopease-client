@@ -4,9 +4,11 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { useSession, useUser, authClient } from "@/lib/auth";
+import { useSession, useUser, signOutAndClearClientState } from "@/lib/auth";
 import { LogOut, Menu, X, ChevronDown, Bell, Sun, Moon, Monitor, Settings } from "lucide-react";
 import { useTheme } from "next-themes";
 
@@ -27,6 +29,7 @@ interface DashboardShellProps {
 export function DashboardShell({ children, role, navItems, title }: DashboardShellProps) {
   const router = useRouter();
   const pathname = usePathname();
+  const queryClient = useQueryClient();
   const { setTheme, resolvedTheme } = useTheme();
   const { isPending } = useSession();
   const { user, isPending: userPending } = useUser();
@@ -41,10 +44,10 @@ export function DashboardShell({ children, role, navItems, title }: DashboardShe
 
   const signOut = async () => {
     try {
-      await authClient.signOut();
-      router.push("/");
-      router.refresh();
-    } catch {
+      await signOutAndClearClientState(queryClient);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not sign out.");
+    } finally {
       router.push("/");
       router.refresh();
     }

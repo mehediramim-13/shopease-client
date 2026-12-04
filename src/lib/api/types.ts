@@ -9,6 +9,7 @@ export interface User {
   phone?: string | null;
   image?: string | null;
   role?: Role;
+  sellerStatus?: SellerStatus;
   seller_status?: SellerStatus;
 }
 

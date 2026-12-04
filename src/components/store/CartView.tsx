@@ -1,11 +1,12 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { ShoppingBag, Trash2 } from "lucide-react";
+import { useUser } from "@/lib/auth";
 import { getProductsByIds, getSiteConfig } from "@/lib/api/products";
-import type { Product } from "@/lib/api/types";
 import {
   formatBDT,
   getProductImages,
@@ -25,16 +26,20 @@ const FALLBACK_FREE_DELIVERY_THRESHOLD = 5000;
 export function CartView() {
   const mounted = useMounted();
   const router = useRouter();
+  const { user, isPending: authPending } = useUser();
+  const cartUserId = useCartStore((s) => s.userId);
+  const cartReady = !authPending && cartUserId === (user?.id ?? null);
   const items = useCartStore((s) => s.items);
   const setQty = useCartStore((s) => s.setQty);
   const removeItem = useCartStore((s) => s.removeItem);
   const clear = useCartStore((s) => s.clear);
 
   const ids = items.map((i) => i.productId);
-  const { data: products, isPending } = useQuery({
+  const { data: products, isPending, isError, error } = useQuery({
     queryKey: ["products", "by-ids", ids.join(",")],
     queryFn: () => getProductsByIds(ids),
-    enabled: mounted && items.length > 0,
+    enabled: mounted && cartReady && items.length > 0,
+    staleTime: 5 * 60 * 1000,
   });
 
   const { data: config } = useQuery({
@@ -49,7 +54,18 @@ export function CartView() {
       ? thresholdRaw
       : FALLBACK_FREE_DELIVERY_THRESHOLD;
 
-  if (!mounted) {
+  useEffect(() => {
+    if (!mounted || !cartReady || process.env.NODE_ENV !== "development") return;
+    console.log("[cart] data", {
+      source: "shopease-cart",
+      items,
+      products: products ?? null,
+      productLookupStatus: isPending ? "loading" : isError ? "error" : "success",
+      error: error instanceof Error ? error.message : null,
+    });
+  }, [cartReady, error, isError, isPending, items, mounted, products]);
+
+  if (!mounted || !cartReady) {
     return (
       <div className="space-y-4">
         <Skeleton className="h-10 w-44" />
@@ -74,11 +90,12 @@ export function CartView() {
     .map((item) => ({
       item,
       product: productsList.find((p) => (p.slug ?? p.id) === item.productId || p.id === item.productId),
-    }))
-    .filter((d): d is { item: { productId: string; qty: number }; product: Product } => Boolean(d.product));
+    }));
 
   const subtotal = detailed.reduce((sum, d) => {
-    const { currentPrice } = getProductPrice(d.product);
+    const currentPrice = d.product
+      ? getProductPrice(d.product).currentPrice
+      : d.item.price ?? 0;
     return sum + currentPrice * d.item.qty;
   }, 0);
   const deliveryFree = subtotal >= freeDeliveryThreshold;
@@ -96,33 +113,47 @@ export function CartView() {
 
       <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
         <div className="space-y-4">
-          {isPending && detailed.length === 0 ? (
-            <div className="space-y-3 rounded-2xl border border-border bg-surface p-4">
-              <Skeleton className="h-24 w-full rounded-xl" />
-              <Skeleton className="h-24 w-full rounded-xl" />
-            </div>
+          {isPending ? <p className="text-sm text-text-muted">Refreshing product details…</p> : null}
+          {isError ? (
+            <p role="alert" className="rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm text-danger">
+              Product details could not be refreshed. Showing saved cart details where available.
+            </p>
           ) : null}
 
           {detailed.map(({ item, product }) => {
-            const stock = getProductStock(product);
-            const outOfStock = stock <= 0;
-            const { currentPrice, discountPrice, price } = getProductPrice(product);
-            const image = getProductImages(product)[0];
-            const productUrl = `/products/${product.slug ?? product.id}`;
+            const productName = product?.title ?? item.title ?? "Product details unavailable";
+            const productSlug = product?.slug ?? item.slug;
+            const productUrl = productSlug ? `/products/${productSlug}` : null;
+            const stock = product ? getProductStock(product) : null;
+            const outOfStock = stock !== null && stock <= 0;
+            const { currentPrice, discountPrice, price } = product
+              ? getProductPrice(product)
+              : { currentPrice: item.price ?? 0, discountPrice: null, price: item.price ?? 0 };
+            const image = product ? getProductImages(product)[0] : item.image;
 
             return (
               <div key={item.productId} className="flex gap-4 rounded-2xl border border-border bg-surface p-4 shadow-card">
-                <Link
-                  href={productUrl}
-                  className="relative size-24 shrink-0 overflow-hidden rounded-xl bg-surface-2 p-2"
-                  aria-label={product.title}
-                >
-                  <ProductImage src={image} alt={product.title} fill sizes="96px" className="object-contain p-1" />
-                </Link>
-                <div className="min-w-0 flex-1">
-                  <Link href={productUrl} className="block truncate font-display font-semibold hover:text-primary">
-                    {product.title}
+                {productUrl ? (
+                  <Link
+                    href={productUrl}
+                    className="relative size-24 shrink-0 overflow-hidden rounded-xl bg-surface-2 p-2"
+                    aria-label={productName}
+                  >
+                    <ProductImage src={image} alt={productName} fill sizes="96px" className="object-contain p-1" />
                   </Link>
+                ) : (
+                  <div className="relative size-24 shrink-0 overflow-hidden rounded-xl bg-surface-2 p-2">
+                    <ProductImage src={image} alt={productName} fill sizes="96px" className="object-contain p-1" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  {productUrl ? (
+                    <Link href={productUrl} className="block truncate font-display font-semibold hover:text-primary">
+                      {productName}
+                    </Link>
+                  ) : (
+                    <span className="block truncate font-display font-semibold">{productName}</span>
+                  )}
                   <div className="mt-1 flex items-baseline gap-2">
                     <span className="font-display text-sm font-bold text-foreground">
                       {formatBDT(currentPrice)}
@@ -132,19 +163,20 @@ export function CartView() {
                     ) : null}
                   </div>
                   {outOfStock ? <p className="mt-1 text-xs font-semibold text-danger">Out of stock</p> : null}
+                  {!product ? <p className="mt-1 text-xs text-text-muted">Product information is unavailable.</p> : null}
                 </div>
                 <div className="flex flex-col items-end justify-between">
                   <QuantityStepper
                     value={item.qty}
                     onChange={(qty) => setQty(item.productId, qty)}
                     min={1}
-                    max={Math.max(1, stock)}
+                    max={stock === null ? 100 : Math.max(1, stock)}
                     disabled={outOfStock}
                   />
                   <button
                     type="button"
                     onClick={() => removeItem(item.productId)}
-                    aria-label={`Remove ${product.title} from cart`}
+                    aria-label={`Remove ${productName} from cart`}
                     className="text-text-muted transition-colors hover:text-danger"
                   >
                     <Trash2 className="size-4" />

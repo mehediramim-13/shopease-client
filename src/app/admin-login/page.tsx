@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
-import { authClient } from "@/lib/auth";
+import { authClient, signOutAndClearClientState } from "@/lib/auth";
 import { apiFetch } from "@/lib/api/client";
 import type { User } from "@/lib/api/types";
 import { loginSchema, type LoginValues } from "@/lib/schemas/auth";
@@ -15,6 +16,7 @@ import { Input } from "@/components/ui/input";
 
 export default function AdminLoginPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [loading, setLoading] = useState(false);
   const {
     register,
@@ -35,7 +37,7 @@ export default function AdminLoginPage() {
       const session = await authClient.getSession();
       const user = (session.data?.user ?? null) as User | null;
       if (user?.role !== "admin") {
-        await authClient.signOut();
+        await signOutAndClearClientState(queryClient);
         toast.error("Invalid credentials");
         return;
       }

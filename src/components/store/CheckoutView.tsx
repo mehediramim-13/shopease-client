@@ -7,10 +7,12 @@ import { apiFetch } from "@/lib/api/client";
 import { getProductsByIds } from "@/lib/api/products";
 import { syncGuestCart } from "@/lib/api/cart";
 import { formatBDT, getProductPrice } from "@/lib/formatters";
+import { useUser } from "@/lib/auth";
 import { useCartStore } from "@/stores/useCartStore";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { useMounted } from "@/hooks/useMounted";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
@@ -50,6 +52,9 @@ export function CheckoutView() {
   const mounted = useMounted();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { user, isPending: authPending } = useUser();
+  const cartUserId = useCartStore((s) => s.userId);
+  const cartReady = !authPending && cartUserId === (user?.id ?? null);
   const items = useCartStore((s) => s.items);
   const clearCart = useCartStore((s) => s.clear);
 
@@ -81,13 +86,13 @@ export function CheckoutView() {
   const { data: products, isPending } = useQuery({
     queryKey: ["products", "by-ids", ids.join(",")],
     queryFn: () => getProductsByIds(ids),
-    enabled: mounted && items.length > 0,
+    enabled: mounted && cartReady && items.length > 0,
   });
 
   const { data: addresses } = useQuery({
     queryKey: ["addresses"],
     queryFn: () => apiFetch<Address[]>("/me/addresses"),
-    enabled: mounted,
+    enabled: mounted && cartReady,
   });
 
   const productsList = products ?? [];
@@ -100,10 +105,10 @@ export function CheckoutView() {
   }, 0);
 
   useEffect(() => {
-    if (mounted && items.length === 0) {
+    if (mounted && cartReady && items.length === 0) {
       router.replace("/cart");
     }
-  }, [mounted, items.length, router]);
+  }, [cartReady, mounted, items.length, router]);
 
   const saveAddressMutation = useMutation({
     mutationFn: (addr: Omit<Address, "id" | "isDefault">) => apiFetch<Address>("/me/addresses", { method: "POST", body: addr }),
@@ -250,6 +255,15 @@ export function CheckoutView() {
     { id: 2, label: "Payment" },
     { id: 3, label: "Review" },
   ];
+
+  if (!mounted || !cartReady) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-10 w-44" />
+        <Skeleton className="h-44 w-full rounded-2xl" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">

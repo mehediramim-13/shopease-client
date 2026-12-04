@@ -3,9 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { Heart, LogIn, LogOut, Settings, ShieldCheck, ShoppingBag, Store, User as UserIcon } from "lucide-react";
 import { toast } from "sonner";
-import { useSession, useUser, authClient } from "@/lib/auth";
+import { useSession, useUser, signOutAndClearClientState } from "@/lib/auth";
 import { useWishlistStore } from "@/stores/useWishlistStore";
 import { useMounted } from "@/hooks/useMounted";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { cn } from "@/lib/utils";
 export function UserMenu({ className }: { className?: string }) {
   const mounted = useMounted();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const wishlist = useWishlistStore((s) => s.productIds);
   const { isPending } = useSession();
@@ -23,10 +25,10 @@ export function UserMenu({ className }: { className?: string }) {
 
   const signOut = async () => {
     try {
-      await authClient.signOut();
+      await signOutAndClearClientState(queryClient);
       toast.success("Signed out");
-    } catch {
-      // ignore sign-out errors
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not sign out.");
     } finally {
       setOpen(false);
       router.push("/");

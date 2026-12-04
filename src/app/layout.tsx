@@ -3,6 +3,7 @@ import { Plus_Jakarta_Sans, Sora } from "next/font/google";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "sonner";
 import { QueryProvider } from "@/lib/providers/QueryProvider";
+import { AuthSessionBootstrap } from "@/components/auth/AuthSessionBootstrap";
 import "./globals.css";
 
 const fontUi = Plus_Jakarta_Sans({
@@ -65,6 +66,7 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <QueryProvider>
+            <AuthSessionBootstrap />
             {children}
           </QueryProvider>
           <Toaster
