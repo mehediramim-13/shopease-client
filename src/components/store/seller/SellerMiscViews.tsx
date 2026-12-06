@@ -50,35 +50,138 @@ export function SellerInventoryView() {
 }
 
 export function SellerOrdersView() {
-  const { data } = useQuery({ queryKey: ["seller", "orders"], queryFn: () => apiFetch<Record<string, unknown>[]>("/seller/orders") });
-  const realOrders = Array.isArray(data) ? data : [];
-  const hasRealOrders = realOrders.length > 0;
-  
-  const SAMPLE_ORDERS = [
-    { id: "ORD-2024-001", status: "confirmed", total: 45990, date: "2024-12-15", items: 2, product: "RTX 4070 Ti" },
-    { id: "ORD-2024-002", status: "packed", total: 12500, date: "2024-12-20", items: 1, product: "Ryzen 7 7800X3D" },
-    { id: "ORD-2024-003", status: "shipped", total: 8990, date: "2024-12-22", items: 1, product: "Corsair 32GB DDR5" },
-    { id: "ORD-2024-004", status: "delivered", total: 34500, date: "2024-12-18", items: 3, product: "Samsung 990 Pro 2TB" },
-  ];
-  
-  const displayOrders = hasRealOrders ? realOrders : SAMPLE_ORDERS;
+  const queryClient = useQueryClient();
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ["seller", "orders"],
+    queryFn: () => apiFetch<Record<string, unknown>[]>("/seller/orders"),
+    refetchInterval: 30_000,
+  });
+  const rows = Array.isArray(data) ? data : [];
+  const groupedOrders = new Map<string, { order: Record<string, unknown>; items: Record<string, unknown>[] }>();
+  for (const item of rows) {
+    const orderId = String(item.order_id ?? "");
+    if (!orderId) continue;
+    const group = groupedOrders.get(orderId);
+    if (group) group.items.push(item);
+    else groupedOrders.set(orderId, { order: item, items: [item] });
+  }
+  const orders = Array.from(groupedOrders.entries());
+  const updateOrder = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: string }) =>
+      apiFetch(`/seller/orders/${encodeURIComponent(id)}/status`, {
+        method: "PATCH",
+        body: { status },
+      }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["seller", "orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin", "orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["seller", "dashboard"] }),
+      ]);
+      toast.success("Order status updated.");
+    },
+    onError: (error) =>
+      toast.error(error instanceof Error ? error.message : "Could not update order."),
+  });
+  const nextStatus: Record<string, { status: string; label: string }> = {
+    placed: { status: "confirmed", label: "Confirm order" },
+    confirmed: { status: "packed", label: "Mark packed" },
+    packed: { status: "shipped", label: "Mark shipped" },
+  };
 
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-2xl font-bold tracking-tight">Orders</h1>
-      {!hasRealOrders && (
-        <div className="rounded-xl border border-border bg-surface-2 p-4 text-sm text-text-muted">
-          <p>Showing sample orders. Real orders will appear here when customers purchase.</p>
+      <div>
+        <h1 className="font-display text-2xl font-bold tracking-tight">Orders</h1>
+        <p className="mt-1 text-sm text-text-muted">Orders refresh automatically every 30 seconds.</p>
+      </div>
+      {isError ? (
+        <div className="rounded-2xl border border-danger/20 bg-danger/5 p-5 text-sm">
+          <p className="font-semibold text-danger">Could not load your orders.</p>
+          <Button className="mt-3" variant="secondary" onClick={() => void refetch()}>Try again</Button>
         </div>
+      ) : isPending ? (
+        <p className="text-sm text-text-muted">Loading orders…</p>
+      ) : orders.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-border bg-surface px-6 py-12 text-center">
+          <p className="font-semibold">No customer orders yet</p>
+          <p className="mt-1 text-sm text-text-muted">Orders containing your products will appear here.</p>
+        </div>
+      ) : (
+        <ul className="space-y-4">
+          {orders.map(([orderId, group]) => {
+            const order = group.order;
+            const itemStatus = String(group.items[0]?.item_status ?? order.order_status ?? "placed");
+            const currentAction = nextStatus[itemStatus];
+            const customerReceived = Boolean(order.customer_received_at);
+            const canComplete = itemStatus === "shipped" && customerReceived;
+            const paymentWaiting =
+              order.payment_method !== "cod" && order.payment_status !== "paid";
+            const address = (
+              order.address_snapshot && typeof order.address_snapshot === "object"
+                ? order.address_snapshot
+                : {}
+            ) as Record<string, unknown>;
+            const itemTotal = group.items.reduce(
+              (total, item) => total + Number(item.line_total ?? 0),
+              0,
+            );
+            const action = currentAction ?? (canComplete
+              ? { status: "delivered", label: "Complete order" }
+              : null);
+
+            return (
+              <li key={orderId} className="space-y-4 rounded-2xl border border-border bg-surface p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="font-semibold">Order #{String(order.order_number ?? orderId)}</p>
+                    <p className="mt-1 text-sm capitalize text-text-muted">
+                      {itemStatus} · {group.items.length} item(s) · ৳ {itemTotal.toLocaleString("en-BD")}
+                    </p>
+                  </div>
+                  {action ? (
+                    <Button
+                      onClick={() => updateOrder.mutate({ id: orderId, status: action.status })}
+                      disabled={updateOrder.isPending || paymentWaiting}
+                    >
+                      {updateOrder.isPending && updateOrder.variables?.id === orderId
+                        ? "Updating…"
+                        : action.label}
+                    </Button>
+                  ) : null}
+                </div>
+
+                <ul className="divide-y divide-border rounded-xl border border-border px-4">
+                  {group.items.map((item) => (
+                    <li key={String(item.id)} className="flex justify-between gap-4 py-3 text-sm">
+                      <span>{String(item.title_snapshot ?? "Product")} × {String(item.quantity ?? 1)}</span>
+                      <span className="whitespace-nowrap">৳ {Number(item.line_total ?? 0).toLocaleString("en-BD")}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="flex flex-wrap justify-between gap-3 text-sm text-text-muted">
+                  <span>
+                    Deliver to: {[
+                      address.full_name,
+                      address.phone,
+                      address.address_line,
+                      address.area,
+                      address.district,
+                    ].filter(Boolean).join(" · ") || "Address unavailable"}
+                  </span>
+                  {paymentWaiting ? <span className="text-warning">Waiting for online payment</span> : null}
+                  {itemStatus === "shipped" && !customerReceived ? (
+                    <span>Waiting for customer to confirm receipt</span>
+                  ) : null}
+                  {canComplete ? <span className="text-success">Customer confirmed receipt</span> : null}
+                  {itemStatus === "delivered" ? <span className="text-success">Completed</span> : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
-      <ul className="space-y-3">
-        {displayOrders.map((o: Record<string, unknown>) => (
-          <li key={String(o.id)} className="rounded-2xl border border-border bg-surface p-4">
-            <p className="font-semibold">Order #{String(o.id)}</p>
-            <p className="text-sm text-text-muted">{String(o.status ?? "placed")} · {o.total ? `৳ ${Number(o.total).toLocaleString()}` : ""}</p>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

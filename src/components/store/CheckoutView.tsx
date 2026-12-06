@@ -47,6 +47,12 @@ interface OrderBody {
   paymentMethod: string;
 }
 
+interface PaymentInitialization {
+  GatewayPageURL?: string;
+  gatewayUrl?: string;
+  url?: string;
+}
+
 export function CheckoutView() {
   useRequireAuth({});
   const mounted = useMounted();
@@ -215,12 +221,12 @@ export function CheckoutView() {
         return;
       }
 
-      const payment = await apiFetch<{ gatewayUrl?: string; url?: string }>(`/payments/init`, {
+      const payment = await apiFetch<PaymentInitialization>("/payments/init", {
         method: "POST",
         body: { orderId, method: paymentMethod },
       });
 
-      const gatewayUrl = payment.gatewayUrl ?? payment.url;
+      const gatewayUrl = payment.GatewayPageURL ?? payment.gatewayUrl ?? payment.url;
       if (gatewayUrl) {
         window.location.assign(gatewayUrl);
       } else {

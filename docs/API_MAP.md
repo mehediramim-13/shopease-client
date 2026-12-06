@@ -54,10 +54,11 @@ Role & shop name handling:
 | GET | /api/admin/products | admin | no |
 | POST | /api/admin/products | admin (requires seller_id) | no |
 | PATCH | /api/admin/products/:id | admin | no |
+| PATCH | /api/admin/products/:id/approve | admin (publishes pending product) | no |
 | DELETE | /api/admin/products/:id | admin (soft-delete) | no |
 | PATCH | /api/admin/products/:id/stock | admin | no |
 | GET | /api/seller/products | seller | no |
-| POST | /api/seller/products | seller | no |
+| POST | /api/seller/products | seller (creates inactive, pending review) | no |
 | PATCH | /api/seller/products/:id | seller | no |
 | DELETE | /api/seller/products/:id | seller (soft-delete) | no |
 | PATCH | /api/seller/products/:id/stock | seller | no |
@@ -90,8 +91,9 @@ Image upload note: seller image upload uses Supabase Storage (`src/middlewares/u
 | GET | /api/orders/:id | customer | yes |
 | GET | /api/orders/:id/tracking | customer | yes |
 | POST | /api/orders/:id/cancel | customer | yes |
+| POST | /api/orders/:id/received | customer (after all items ship) | no |
 | GET | /api/seller/orders | seller | no |
-| PATCH | /api/seller/orders/:id/status | seller (confirmed/packed/shipped) | no |
+| PATCH | /api/seller/orders/:id/status | seller (confirmed/packed/shipped; delivered after customer receipt) | no |
 | GET | /api/admin/orders | admin | no |
 | GET | /api/admin/orders/:id | admin | no |
 | PATCH | /api/admin/orders/:id/status | admin | no |
@@ -113,7 +115,9 @@ Image upload note: seller image upload uses Supabase Storage (`src/middlewares/u
 ## Notifications
 | Method | Path | Role | Swagger |
 |---|---|---|---|
-| GET | /api/notifications | customer | yes |
+| GET | /api/notifications | authenticated | no |
+| PATCH | /api/notifications/:id/read | authenticated | no |
+| POST | /api/notifications/read-all | authenticated | no |
 
 ## Shipping / Checkout
 | Method | Path | Role | Swagger |
@@ -138,6 +142,10 @@ Image upload note: seller image upload uses Supabase Storage (`src/middlewares/u
 | PATCH | /api/admin/sellers/:id/active | admin | no |
 | GET | /api/admin/low-stock | admin | no |
 | GET | /api/admin/dashboard | admin | yes |
+
+Dashboard response shape:
+- `/api/seller/dashboard` nests `revenue` and `orders` under `summary`; product and rating totals come from `/api/seller/products` and `/api/seller/reviews`.
+- `/api/admin/dashboard` nests 30-day `revenue` and `order_count` under `totals` and returns `newCustomers`; total products and approved sellers come from the corresponding admin list endpoints.
 
 ## Addresses
 | Method | Path | Role | Swagger |
@@ -164,10 +172,12 @@ Image upload note: seller image upload uses Supabase Storage (`src/middlewares/u
 | Role saved (customer/seller/admin) | via BA additional field + admin approval | EXISTS |
 | Shop name saved | POST /api/seller/apply → seller_profiles | EXISTS |
 | Image upload | Supabase Storage via /api/seller/products/:id/images | EXISTS (not ImgBB) |
-| Seller product create/update/delete | /api/seller/products (POST/PATCH/DELETE) | EXISTS |
+| Seller product create/update/delete | /api/seller/products (POST/PATCH/DELETE) | EXISTS; submissions stay inactive until admin approval |
+| Product approval | PATCH /api/admin/products/:id/approve | EXISTS; approval publishes seller submissions |
 | Seller stock adjust | /api/seller/products/:id/stock | EXISTS |
 | Seller orders list | /api/seller/orders | EXISTS |
-| Seller order status update | PATCH /api/seller/orders/:id/status | EXISTS |
+| Seller order status update | PATCH /api/seller/orders/:id/status | EXISTS; delivered requires customer receipt confirmation |
+| Customer receipt confirmation | POST /api/orders/:id/received | EXISTS; records confirmation in order history |
 | Admin products CRUD | /api/admin/products (GET/POST/PATCH/DELETE) | EXISTS |
 | Admin categories CRUD | /api/admin/categories (GET/POST/PATCH/DELETE) | EXISTS |
 | Admin orders management | /api/admin/orders (+ status/payment/cancel) | EXISTS |

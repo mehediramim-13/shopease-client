@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { DashboardShell } from "@/components/shared/DashboardShell";
 import { RequireAuth } from "@/components/shared/RequireAuth";
 import { LayoutDashboard, Package, ShoppingBag, Star, BarChart2, Store, Settings, Box } from "lucide-react";
@@ -17,6 +18,11 @@ const SELLER_NAV = [
 ] as const;
 
 export default function SellerLayout({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  if (pathname === "/seller/signup" || pathname === "/seller/login") {
+    return children;
+  }
+
   return (
     <RequireAuth requiredRole="seller">
       <DashboardShell role="seller" navItems={SELLER_NAV} title="Seller dashboard">{children}</DashboardShell>

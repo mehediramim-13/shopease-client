@@ -34,10 +34,12 @@ export default function SellerSignupPage() {
       email: "",
       phone: "",
       password: "",
+      confirmPassword: "",
       shopName: "",
       shopDescription: "",
       division: "",
       district: "",
+      businessAddress: "",
       tradeLicence: "",
       nid: "",
       agree: false,
@@ -61,18 +63,25 @@ export default function SellerSignupPage() {
   }, [router, sessionPending, user?.role]);
 
   const onSubmit = async (values: SellerSignupValues) => {
+    if (!user && !values.password) {
+      setError("password", {
+        type: "manual",
+        message: "Password must be at least 8 characters",
+      });
+      return;
+    }
+    if (!user && values.confirmPassword !== values.password) {
+      setError("confirmPassword", {
+        type: "manual",
+        message: "Passwords do not match",
+      });
+      return;
+    }
+
     setLoading(true);
     try {
       let applicant = user;
       if (!applicant) {
-        if (!values.password || values.password.length < 8) {
-          setError("password", {
-            type: "manual",
-            message: "Password must be at least 8 characters",
-          });
-          return;
-        }
-
         await apiFetch("/auth/sign-up/email", {
           method: "POST",
           body: {
@@ -114,9 +123,11 @@ export default function SellerSignupPage() {
           shopName: values.shopName,
           description: values.shopDescription,
           phone: values.phone,
-          address: [values.tradeLicence, values.district].filter(Boolean).join(" "),
+          address: values.businessAddress,
           district: values.district,
           division: values.division,
+          tradeLicense: values.tradeLicence,
+          nidNumber: values.nid,
         },
       });
       if (application.seller_status === "approved") {
@@ -212,7 +223,9 @@ export default function SellerSignupPage() {
       <div className="flex min-h-dvh flex-col items-center justify-center overflow-y-auto bg-background px-6 py-12 sm:px-12 lg:px-16">
         <div className="w-full max-w-md">
           <h1 className="font-display text-3xl font-bold tracking-tight">Open your shop</h1>
-          <p className="mt-2 text-sm text-text-muted">Sell genuine PC parts and laptops on ShopEase.</p>
+          <p className="mt-2 text-sm text-text-muted">
+            Register your business and apply to sell genuine PC parts and laptops on ShopEase.
+          </p>
           {sellerStatus === "rejected" ? (
             <p className="mt-3 rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm text-danger">
               Your previous seller application was declined. You can update your shop details and submit a new application.
@@ -224,32 +237,36 @@ export default function SellerSignupPage() {
               <p className="rounded-xl border border-border bg-surface p-3 text-sm text-text-muted">
                 Applying with <span className="font-semibold text-foreground">{user.email}</span>
               </p>
-            ) : (
-              <>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-2">
-                    <label htmlFor="name" className="text-sm font-medium">Full name</label>
-                    <Input id="name" autoComplete="name" placeholder="Aarav Rahman" {...register("name")} />
-                    {errors.name ? <p className="text-sm text-danger">{errors.name.message}</p> : null}
-                  </div>
-                  <div className="space-y-2">
-                    <label htmlFor="phone" className="text-sm font-medium">Phone (+880)</label>
-                    <Input id="phone" type="tel" autoComplete="tel" placeholder="01712345678" {...register("phone")} />
-                    {errors.phone ? <p className="text-sm text-danger">{errors.phone.message}</p> : null}
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <label htmlFor="email" className="text-sm font-medium">Email</label>
-                  <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" {...register("email")} />
-                  {errors.email ? <p className="text-sm text-danger">{errors.email.message}</p> : null}
-                </div>
+            ) : null}
+            <div className="space-y-2">
+              <label htmlFor="name" className="text-sm font-medium">Owner full name</label>
+              <Input id="name" autoComplete="name" placeholder="Aarav Rahman" readOnly={Boolean(user)} {...register("name")} />
+              {errors.name ? <p className="text-sm text-danger">{errors.name.message}</p> : null}
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="email" className="text-sm font-medium">Email</label>
+              <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" readOnly={Boolean(user)} {...register("email")} />
+              {errors.email ? <p className="text-sm text-danger">{errors.email.message}</p> : null}
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="phone" className="text-sm font-medium">Phone (+880)</label>
+              <Input id="phone" type="tel" autoComplete="tel" placeholder="01712345678" {...register("phone")} />
+              {errors.phone ? <p className="text-sm text-danger">{errors.phone.message}</p> : null}
+            </div>
+            {!user ? (
+              <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-2">
                   <label htmlFor="password" className="text-sm font-medium">Password</label>
                   <Input id="password" type="password" autoComplete="new-password" placeholder="Min. 8 characters" {...register("password")} />
                   {errors.password ? <p className="text-sm text-danger">{errors.password.message}</p> : null}
                 </div>
-              </>
-            )}
+                <div className="space-y-2">
+                  <label htmlFor="confirmPassword" className="text-sm font-medium">Confirm password</label>
+                  <Input id="confirmPassword" type="password" autoComplete="new-password" placeholder="Repeat password" {...register("confirmPassword")} />
+                  {errors.confirmPassword ? <p className="text-sm text-danger">{errors.confirmPassword.message}</p> : null}
+                </div>
+              </div>
+            ) : null}
             <div className="space-y-2">
               <label htmlFor="shopName" className="text-sm font-medium">Shop name</label>
               <Input id="shopName" autoComplete="organization" placeholder="Dhaka PC Hub" {...register("shopName")} />
@@ -260,6 +277,11 @@ export default function SellerSignupPage() {
               <Input id="shopDescription" autoComplete="off" placeholder="What do you sell?" {...register("shopDescription")} />
               {errors.shopDescription ? <p className="text-sm text-danger">{errors.shopDescription.message}</p> : null}
             </div>
+            <div className="space-y-2">
+              <label htmlFor="businessAddress" className="text-sm font-medium">Business address</label>
+              <Input id="businessAddress" autoComplete="street-address" placeholder="Street address, area" {...register("businessAddress")} />
+              {errors.businessAddress ? <p className="text-sm text-danger">{errors.businessAddress.message}</p> : null}
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <label htmlFor="division" className="text-sm font-medium">Division</label>
@@ -268,6 +290,7 @@ export default function SellerSignupPage() {
               <div className="space-y-2">
                 <label htmlFor="district" className="text-sm font-medium">District</label>
                 <Input id="district" autoComplete="address-level2" placeholder="Dhaka" {...register("district")} />
+                {errors.district ? <p className="text-sm text-danger">{errors.district.message}</p> : null}
               </div>
             </div>
             <label className="flex items-start gap-2 text-sm text-text-muted">
@@ -278,7 +301,7 @@ export default function SellerSignupPage() {
 
             <Button type="submit" size="lg" className="w-full" disabled={loading || sessionPending}>
               {loading ? <Loader2 className="animate-spin" /> : null}
-              Submit seller application
+              {user ? "Submit seller application" : "Create account and apply"}
             </Button>
           </form>
 

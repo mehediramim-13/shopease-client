@@ -25,6 +25,17 @@ export function OrderDetailView({ id }: OrderDetailViewProps) {
     },
     onError: (err: Error) => toast.error(err.message || "Could not cancel order."),
   });
+  const receiptMutation = useMutation({
+    mutationFn: () => apiFetch(`/orders/${id}/received`, { method: "POST" }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["order", id] }),
+        queryClient.invalidateQueries({ queryKey: ["orders"] }),
+      ]);
+      toast.success("Receipt confirmed. The seller can now complete the order.");
+    },
+    onError: (err: Error) => toast.error(err.message || "Could not confirm receipt."),
+  });
 
   if (isPending) return <p className="text-sm text-text-muted">Loading order...</p>;
   if (!order) return <EmptyState icon={Package} title="Order not found" description="We could not find this order." />;
@@ -48,10 +59,20 @@ export function OrderDetailView({ id }: OrderDetailViewProps) {
               {cancelMutation.isPending ? "Cancelling..." : "Cancel order"}
             </Button>
           ) : null}
+          {status.toLowerCase() === "shipped" && !order.customer_received_at ? (
+            <Button onClick={() => receiptMutation.mutate()} disabled={receiptMutation.isPending}>
+              {receiptMutation.isPending ? "Confirming…" : "I received my order"}
+            </Button>
+          ) : null}
         </div>
       </div>
 
       <OrderTimeline status={status} cancelled={cancelled} />
+      {order.customer_received_at ? (
+        <p className="rounded-xl border border-success/20 bg-success/5 p-4 text-sm text-success">
+          You confirmed receipt. The seller will mark the order complete.
+        </p>
+      ) : null}
 
       <div className="rounded-2xl border border-border bg-surface p-6">
         <h2 className="font-display text-lg font-semibold">Items</h2>

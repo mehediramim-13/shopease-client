@@ -164,5 +164,17 @@ Backend must be running for full functionality. All auth, cart, checkout, paymen
 - Seller signup accepts an already signed-in customer, applies through the documented `POST /api/seller/apply` route, and shows pending/rejected/approved outcomes.
 - `/seller/login` routes signed-out users through email login and sends authenticated sellers to `/seller/dashboard`; customer and pending-account paths lead to seller application/status.
 - All seller CTAs use the existing `/seller/signup` route; authenticated sellers are redirected to `/seller/dashboard`, and the decorative CTA layer cannot intercept clicks.
+- Seller signup captures owner/contact details, confirmation password, terms acceptance, and the business address required by the existing seller-application API. Anonymous registration uses the supported Better Auth signup/sign-in flow followed by seller application submission.
+- Admin seller review now reads the API's `seller_status` field and provides approve/reject actions; dashboard notification bell loads notifications and supports marking one/all read.
 - Auth session seller status supports Better Auth's `sellerStatus` plus the API's `seller_status` field naming.
 - Verification: `tsc --noEmit`, targeted ESLint, and production build pass; local backend health returns HTTP 200.
+
+## Seller product review and delivery confirmation follow-up
+- Added `/seller/products/new` with category, SKU, price, inventory, description, features and image-URL fields; submissions remain inactive pending admin review.
+- Admin product review now has an approve-and-publish action and product-submission notifications; storefront queries continue to exclude inactive submissions.
+- Seller order actions now progress through confirm, pack, ship, then complete only after customer receipt confirmation; the admin order status becomes delivered after all sellers complete.
+
+## Dashboard statistics follow-up
+- Seller overview now reads nested dashboard totals and derives product count and average rating from seller APIs.
+- Admin overview maps the nested 30-day totals and loads product/approved-seller counts from admin endpoints.
+- Both dashboards refresh stats every 30 seconds; seller product submission and admin seller approval invalidate related cached counts.
