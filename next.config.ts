@@ -8,6 +8,7 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "*.ibb.co" },
       { protocol: "https", hostname: "*.supabase.co" },
       { protocol: "https", hostname: "live.staticflickr.com" },
+      { protocol: "https", hostname: "assets.gadgetandgear.com" },
     ],
   },
   turbopack: {

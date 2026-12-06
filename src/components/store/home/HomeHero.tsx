@@ -108,7 +108,7 @@ export function HomeHero({ initialDeals, initialArrivals }: HomeHeroProps) {
 
   const handleAddToCart = (product: Product) => {
     const key = product.slug ?? product.id;
-    addItem(key, 1);
+    addItem(product, 1);
     setAddedId(key);
     toast.success("Added to cart", { description: product.title });
     setTimeout(() => setAddedId(null), 1000);

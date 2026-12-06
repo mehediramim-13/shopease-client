@@ -66,12 +66,27 @@ function LoginForm() {
       });
       const session = await authClient.getSession();
       const user = (session.data?.user ?? null) as User | null;
-      toast.success("Welcome back to ShopEase");
+      const sellerStatus = user?.sellerStatus ?? user?.seller_status;
       if (user?.role === "admin") {
+        toast.success("Welcome back to ShopEase");
         router.push("/admin");
       } else if (user?.role === "seller") {
-        router.push("/seller");
+        toast.success("Welcome back to your seller account");
+        router.push("/seller/dashboard");
+      } else if (sellerStatus === "pending") {
+        toast.info("Your seller application is pending admin approval.");
+        router.push("/seller/signup?application=pending");
+      } else if (
+        sellerStatus === "rejected" &&
+        nextUrl?.startsWith("/seller")
+      ) {
+        toast.error("Your seller application was declined. You can review or resubmit it.");
+        router.push("/seller/signup?application=rejected");
+      } else if (nextUrl?.startsWith("/seller")) {
+        toast.info("This is a customer account. Submit a seller application to access the seller dashboard.");
+        router.push("/seller/signup?upgrade=true");
       } else {
+        toast.success("Welcome back to ShopEase");
         router.push(nextUrl ?? "/");
       }
       router.refresh();
@@ -97,16 +112,17 @@ function LoginForm() {
         method: "POST",
         body: {
           provider: "google",
-          callbackURL: `${appUrl}/login?social=success`,
+          callbackURL: `${appUrl}/auth/callback`,
           errorCallbackURL: `${appUrl}/login?error=google_failed`,
-          newUserCallbackURL: `${appUrl}/signup?social=new`,
+          newUserCallbackURL: `${appUrl}/auth/callback`,
         },
       });
       if (result?.url) {
         window.location.href = result.url;
       }
-    } catch {
-      toast.error("Google sign-in is unavailable right now.");
+    } catch (error) {
+      console.error("Could not start Google sign-in:", error);
+      toast.error("Google sign-in could not be started. Please try again.");
     }
   };
 

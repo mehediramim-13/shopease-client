@@ -139,7 +139,7 @@ export function QuickViewModal({ product, onClose }: QuickViewModalProps) {
                 className="flex-1"
                 disabled={outOfStock}
                 onClick={() => {
-                  addItem(key, 1);
+                  addItem(product, 1);
                   toast.success("Added to cart");
                   onClose();
                 }}

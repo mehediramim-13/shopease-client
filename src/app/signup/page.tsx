@@ -86,16 +86,17 @@ export default function SignupPage() {
         method: "POST",
         body: {
           provider: "google",
-          callbackURL: `${appUrl}/login?social=success`,
+          callbackURL: `${appUrl}/auth/callback`,
           errorCallbackURL: `${appUrl}/login?error=google_failed`,
-          newUserCallbackURL: `${appUrl}/signup?social=new`,
+          newUserCallbackURL: `${appUrl}/auth/callback`,
         },
       });
       if (result?.url) {
         window.location.href = result.url;
       }
-    } catch {
-      toast.error("Google sign-in is unavailable right now.");
+    } catch (error) {
+      console.error("Could not start Google sign-in:", error);
+      toast.error("Google sign-in could not be started. Please try again.");
     }
   };
 
