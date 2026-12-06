@@ -10,6 +10,7 @@ const QUICK_LINKS = [
   { label: "Flash deals", href: "/products?discountOnly=true" },
   { label: "Compare", href: "/compare" },
   { label: "About us", href: "/about" },
+  { label: "Become a seller", href: "/seller/signup" },
 ];
 
 const CATEGORIES = [

@@ -57,6 +57,10 @@ async function rawFetch(path: string, options: FetchOptions = {}) {
     }
   }
 
+  if (process.env.NODE_ENV === "development") {
+    console.info(`[api] ${rest.method ?? "GET"} ${url.toString()}`);
+  }
+
   const res = await fetch(url.toString(), {
     ...rest,
     credentials: "include",

@@ -6,19 +6,11 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 
 export function SellerProductsView() {
-  const { data: products, isPending } = useQuery({ queryKey: ["seller", "products"], queryFn: () => apiFetch<Record<string, unknown>[]>("/seller/products") });
-  const realProducts = Array.isArray(products) ? products : [];
-  const hasRealProducts = realProducts.length > 0;
-  
-  const SAMPLE_PRODUCTS = [
-    { id: "PRD-001", title: "NVIDIA GeForce RTX 4070 Ti 12GB", price: 89990, stock: 15, status: "active" },
-    { id: "PRD-002", title: "AMD Ryzen 7 7800X3D Processor", price: 42500, stock: 8, status: "active" },
-    { id: "PRD-003", title: "Corsair Vengeance 32GB DDR5-6000", price: 14990, stock: 25, status: "active" },
-    { id: "PRD-004", title: "Samsung 990 Pro 2TB NVMe SSD", price: 18500, stock: 12, status: "low_stock" },
-    { id: "PRD-005", title: "ASUS ROG Strix Z790-E Motherboard", price: 38990, stock: 5, status: "draft" },
-  ];
-  
-  const displayProducts = hasRealProducts ? realProducts : SAMPLE_PRODUCTS;
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ["seller", "products"],
+    queryFn: () => apiFetch<Record<string, unknown>[]>("/seller/products"),
+  });
+  const products = Array.isArray(data) ? data : [];
 
   return (
     <div className="space-y-6">
@@ -26,34 +18,58 @@ export function SellerProductsView() {
         <h1 className="font-display text-2xl font-bold tracking-tight">Products</h1>
         <Link href="/seller/products/new"><Button>Add product</Button></Link>
       </div>
-      {!hasRealProducts && !isPending && (
-        <div className="rounded-xl border border-border bg-surface-2 p-4 text-sm text-text-muted">
-          <p>Showing sample products. Your real products will appear here after adding.</p>
+      {isError ? (
+        <div className="rounded-2xl border border-danger/20 bg-danger/5 p-5 text-sm">
+          <p className="font-semibold text-danger">Could not load your products.</p>
+          <Button className="mt-3" variant="secondary" onClick={() => void refetch()}>Try again</Button>
+        </div>
+      ) : isPending ? (
+        <p className="text-sm text-text-muted">Loading products…</p>
+      ) : products.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-border bg-surface px-6 py-12 text-center">
+          <p className="font-semibold">No products submitted yet</p>
+          <p className="mt-1 text-sm text-text-muted">Add a product to send it to admin for review.</p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border">
+                <th className="px-4 py-3 text-left font-medium text-text-muted">Product</th>
+                <th className="px-4 py-3 text-left font-medium text-text-muted">SKU</th>
+                <th className="px-4 py-3 text-left font-medium text-text-muted">Price</th>
+                <th className="px-4 py-3 text-left font-medium text-text-muted">Stock</th>
+                <th className="px-4 py-3 text-left font-medium text-text-muted">Review status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {products.map((product) => {
+                const approved = product.is_approved === true;
+                const active = product.is_active === true;
+                return (
+                  <tr key={String(product.id)} className="border-b border-border last:border-0">
+                    <td className="px-4 py-3 font-medium">{String(product.title ?? "—")}</td>
+                    <td className="px-4 py-3 text-text-muted">{String(product.sku ?? "—")}</td>
+                    <td className="px-4 py-3">৳ {Number(product.price ?? 0).toLocaleString("en-BD")}</td>
+                    <td className="px-4 py-3">{String(product.stock_quantity ?? 0)}</td>
+                    <td className="px-4 py-3">
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                        !approved
+                          ? "bg-warning/10 text-warning"
+                          : active
+                            ? "bg-success/10 text-success"
+                            : "bg-surface-2 text-text-muted"
+                      }`}>
+                        {!approved ? "Pending admin approval" : active ? "Approved · active" : "Approved · inactive"}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
-      {isPending ? <p className="text-sm text-text-muted">Loading...</p> : null}
-      <div className="overflow-hidden rounded-2xl border border-border bg-surface">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-border">
-              <th className="px-4 py-3 text-left font-medium text-text-muted">Title</th>
-              <th className="px-4 py-3 text-left font-medium text-text-muted">Price</th>
-              <th className="px-4 py-3 text-left font-medium text-text-muted">Stock</th>
-              <th className="px-4 py-3 text-left font-medium text-text-muted">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {displayProducts.map((p: Record<string, unknown>) => (
-              <tr key={String(p.id)} className="border-b border-border last:border-0">
-                <td className="px-4 py-3 font-medium">{String(p.title ?? "")}</td>
-                <td className="px-4 py-3">৳ {Number(p.price ?? 0).toLocaleString()}</td>
-                <td className="px-4 py-3">{String(p.stock ?? 0)}</td>
-                <td className="px-4 py-3">{String(p.status ?? "active")}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
     </div>
   );
 }

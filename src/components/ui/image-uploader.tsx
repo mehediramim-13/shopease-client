@@ -88,6 +88,7 @@ export function ImageUploader({
           form.append("images", p.file);
           const res = await fetch(`${apiBase}/api${endpoint}`, {
             method: "POST",
+            credentials: "include",
             body: form,
           });
           if (!res.ok) throw new Error("Upload failed");

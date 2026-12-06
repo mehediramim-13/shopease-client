@@ -38,7 +38,7 @@ export function WishlistView() {
             <div key={id} className="relative">
               <ProductCard product={product} />
               <div className="mt-2 flex gap-2">
-                <Button size="sm" variant="outline" className="flex-1" onClick={() => { addItem(product.id, 1); toast.success("Added to cart"); }}>
+                <Button size="sm" variant="outline" className="flex-1" onClick={() => { addItem(product, 1); toast.success("Added to cart"); }}>
                   Move to cart
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => removeMutation.mutate(id)}>Remove</Button>

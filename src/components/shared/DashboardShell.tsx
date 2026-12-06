@@ -4,10 +4,13 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { useSession, useUser, authClient } from "@/lib/auth";
-import { LogOut, Menu, X, ChevronDown, Bell, Sun, Moon, Monitor, Settings } from "lucide-react";
+import { useSession, useUser, signOutAndClearClientState } from "@/lib/auth";
+import { apiFetch } from "@/lib/api/client";
+import { LogOut, Menu, X, ChevronDown, Bell, Sun, Moon, Monitor, Settings, CheckCheck } from "lucide-react";
 import { useTheme } from "next-themes";
 
 interface NavItem {
@@ -24,14 +27,44 @@ interface DashboardShellProps {
   title: string;
 }
 
+interface DashboardNotification {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  is_read: boolean;
+  created_at: string;
+}
+
 export function DashboardShell({ children, role, navItems, title }: DashboardShellProps) {
   const router = useRouter();
   const pathname = usePathname();
+  const queryClient = useQueryClient();
   const { setTheme, resolvedTheme } = useTheme();
   const { isPending } = useSession();
   const { user, isPending: userPending } = useUser();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const notificationsQuery = useQuery({
+    queryKey: ["notifications", user?.id],
+    queryFn: () => apiFetch<DashboardNotification[]>("/notifications"),
+    enabled: Boolean(user?.id),
+    refetchInterval: 30_000,
+  });
+  const notifications = notificationsQuery.data ?? [];
+  const unreadCount = notifications.filter((notification) => !notification.is_read).length;
+  const markNotificationRead = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch(`/notifications/${encodeURIComponent(id)}/read`, { method: "PATCH" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notifications", user?.id] }),
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not update notification."),
+  });
+  const markAllNotificationsRead = useMutation({
+    mutationFn: () => apiFetch("/notifications/read-all", { method: "POST" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notifications", user?.id] }),
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not update notifications."),
+  });
 
   const isSeller = role === "seller";
   const accentBorder = isSeller ? "border-emerald-500" : "border-violet-500";
@@ -41,10 +74,10 @@ export function DashboardShell({ children, role, navItems, title }: DashboardShe
 
   const signOut = async () => {
     try {
-      await authClient.signOut();
-      router.push("/");
-      router.refresh();
-    } catch {
+      await signOutAndClearClientState(queryClient);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not sign out.");
+    } finally {
       router.push("/");
       router.refresh();
     }
@@ -143,7 +176,7 @@ export function DashboardShell({ children, role, navItems, title }: DashboardShe
       {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0 md:ml-64">
         {/* Topbar */}
-        <header className="sticky top-0 z-30 h-16 border-b border-border bg-surface/80 backdrop-blur-sm">
+        <header aria-label={`${title} dashboard header`} className="sticky top-0 z-30 h-16 border-b border-border bg-surface/80 backdrop-blur-sm">
           <div className="flex h-full items-center justify-between px-4">
             {/* Left: Mobile menu */}
             <div className="flex items-center gap-4">
@@ -170,14 +203,103 @@ export function DashboardShell({ children, role, navItems, title }: DashboardShe
               </button>
 
               {/* Notifications */}
-              <button
-                type="button"
-                className="relative p-2 rounded-lg hover:bg-surface-2 transition-colors"
-                aria-label="Notifications"
-              >
-                <Bell className="size-5" />
-                <span className="absolute top-1 right-1 size-2 rounded-full bg-danger" />
-              </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  className="relative rounded-lg p-2 transition-colors hover:bg-surface-2"
+                  onClick={() => setNotificationsOpen((open) => !open)}
+                  aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
+                  aria-expanded={notificationsOpen}
+                >
+                  <Bell className="size-5" />
+                  {unreadCount > 0 ? (
+                    <span className="absolute -right-0.5 -top-0.5 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">
+                      {unreadCount > 9 ? "9+" : unreadCount}
+                    </span>
+                  ) : null}
+                </button>
+
+                {notificationsOpen ? (
+                  <>
+                    <button
+                      type="button"
+                      className="fixed inset-0 z-40 cursor-default"
+                      aria-label="Close notifications"
+                      onClick={() => setNotificationsOpen(false)}
+                    />
+                    <div className="absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border bg-surface shadow-xl">
+                      <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                        <div>
+                          <p className="font-semibold">Notifications</p>
+                          <p className="text-xs text-text-muted">{unreadCount} unread</p>
+                        </div>
+                        {unreadCount > 0 ? (
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline disabled:opacity-50"
+                            onClick={() => markAllNotificationsRead.mutate()}
+                            disabled={markAllNotificationsRead.isPending}
+                          >
+                            <CheckCheck className="size-3.5" />
+                            Mark all read
+                          </button>
+                        ) : null}
+                      </div>
+                      <div className="max-h-96 overflow-y-auto">
+                        {notificationsQuery.isPending ? (
+                          <p className="p-5 text-center text-sm text-text-muted">Loading notifications…</p>
+                        ) : notificationsQuery.isError ? (
+                          <div className="p-5 text-center">
+                            <p className="text-sm text-danger">Could not load notifications.</p>
+                            <button
+                              type="button"
+                              className="mt-2 text-xs font-semibold text-primary hover:underline"
+                              onClick={() => void notificationsQuery.refetch()}
+                            >
+                              Try again
+                            </button>
+                          </div>
+                        ) : notifications.length === 0 ? (
+                          <p className="p-6 text-center text-sm text-text-muted">You&apos;re all caught up.</p>
+                        ) : (
+                          notifications.map((notification) => (
+                            <button
+                              key={notification.id}
+                              type="button"
+                              className={cn(
+                                "block w-full border-b border-border px-4 py-3 text-left transition-colors last:border-0 hover:bg-surface-2",
+                                !notification.is_read && "bg-primary-soft/40",
+                              )}
+                              onClick={() => {
+                                if (!notification.is_read) markNotificationRead.mutate(notification.id);
+                                setNotificationsOpen(false);
+                                if (role === "admin" && notification.type === "seller_application") {
+                                  router.push("/admin/sellers");
+                                } else if (role === "admin" && notification.type === "product_review") {
+                                  router.push("/admin/products");
+                                } else if (role === "seller" && notification.type === "order_update") {
+                                  router.push("/seller/orders");
+                                }
+                              }}
+                            >
+                              <span className="flex items-start gap-2">
+                                {!notification.is_read ? <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" /> : null}
+                                <span className="min-w-0 flex-1">
+                                  <span className="block text-sm font-semibold">{notification.title}</span>
+                                  <span className="mt-1 block text-xs leading-5 text-text-muted">{notification.message}</span>
+                                  <span className="mt-1 block text-[11px] text-text-muted">
+                                    {new Date(notification.created_at).toLocaleString()}
+                                  </span>
+                                </span>
+                              </span>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  </>
+                ) : null}
+              </div>
 
               {/* User menu */}
               <div className="relative">
