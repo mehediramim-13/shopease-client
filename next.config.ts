@@ -1,5 +1,8 @@
 import type { NextConfig } from "next";
 
+const API_PROXY_TARGET =
+  process.env.API_PROXY_TARGET || "https://shopease-server-beryl.vercel.app";
+
 const nextConfig: NextConfig = {
   reactCompiler: true,
   images: {
@@ -17,6 +20,14 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  async rewrites() {
+    return [
+      {
+        source: "/api/:path*",
+        destination: `${API_PROXY_TARGET}/api/:path*`,
+      },
+    ];
   },
 };
 
